@@ -63,7 +63,7 @@ jobs:
         matrix:
           # Ubuntu 26.04's static OpenSSL dependencies break bundled libarchive.
           # Keep the last working Linux baseline until that integration is fixed.
-          os: [ windows-latest ]
+          os: [ windows-latest, ubuntu-24.04, macOS-latest ]
         fail-fast: false
     steps:
       - name: Install Dependencies
@@ -83,15 +83,17 @@ jobs:
       - name: Install unzip
         if: runner.os == 'Windows'
         shell: pwsh
-        run: choco install unzip -y --no-progress
+        run: |
+          choco install unzip -y --no-progress
+          "C:\ProgramData\chocolatey\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Install Skia
         working-directory: aseprite
         shell: bash
         run: |
           if [[ "${{ runner.os }}" == "Windows" ]] ; then
-            curl -L -o Skia-Windows-Release-x64.zip \
-              https://github.com/aseprite/skia/releases/download/m124-08a5439a6b/Skia-Windows-Release-x64.zip
-            powershell -NoProfile -Command "Expand-Archive -Path 'Skia-Windows-Release-x64.zip' -DestinationPath 'skia' -Force"
+            choco install wget -y --no-progress
+            wget https://github.com/aseprite/skia/releases/download/m124-08a5439a6b/Skia-Windows-Release-x64.zip
+            unzip Skia-Windows-Release-x64.zip -d skia
           elif [[ "${{ runner.os }}" == "macOS" ]] ; then
             wget https://github.com/aseprite/skia/releases/download/m124-08a5439a6b/Skia-macOS-Release-arm64.zip
             unzip Skia-macOS-Release-arm64.zip -d skia
@@ -117,7 +119,7 @@ jobs:
           fi
 
           cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=10.9 \
             -DENABLE_TESTS=OFF \
             -DENABLE_I18N_STRINGS=ON \
@@ -173,8 +175,7 @@ jobs:
       - name: Create ZIP archive
         if: runner.os != 'macOS'
         working-directory: aseprite/build/bin
-        shell: pwsh
-        run: 7z -tzip a "Aseprite-${{ needs.fetch-aseprite-info.outputs.release-tag }}-${{ runner.os }}.zip" *
+        run: 7z -tzip a Aseprite-${{ needs.fetch-aseprite-info.outputs.release-tag }}-${{ runner.os }}.zip *
       - name: Package and verify macOS archive
         if: runner.os == 'macOS'
         timeout-minutes: 10
